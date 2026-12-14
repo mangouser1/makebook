@@ -100,6 +100,11 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
 .size-step button:hover,.size-option:hover{background:var(--bg);transform:translateX(1px)}
 .size-option{width:100%;text-align:left}
 .size-option.active{background:var(--accent);color:#fff}
+.export-wrap{position:relative;display:inline-block}
+.export-menu{position:absolute;top:calc(100% + 7px);right:0;z-index:20;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:0 6px 20px #00000022;display:flex;flex-direction:column;gap:2px;min-width:176px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-6px) scale(.96);transform-origin:top right;transition:opacity .18s ease,transform .18s cubic-bezier(.2,.8,.2,1),visibility .18s}
+.export-menu.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0) scale(1)}
+.export-item{width:100%;text-align:left;border:0;background:transparent;color:var(--ink);border-radius:6px;padding:8px 10px;font-size:13px;transition:background-color .15s ease,transform .12s ease}
+.export-item:hover{background:var(--bg);transform:translateX(2px)}
 @media(max-width:760px){
  .workspace{display:block;margin:12px auto;padding:0 10px}
  .sidebar{position:static;margin-bottom:12px;padding:10px;height:206px;min-height:206px}
@@ -139,7 +144,14 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
 <header class="topbar">
   <div class="status" id="saveStatus" aria-live="polite">保存中…</div>
   <div class="actions">
-    <button class="btn" id="exportBtn">本をダウンロード</button>
+    <div class="export-wrap" id="exportWrap">
+      <button class="btn" id="exportBtn" type="button">本をダウンロード</button>
+      <div class="export-menu" id="exportMenu" role="menu" aria-label="出力・共有">
+        <button class="export-item" type="button" id="previewBookBtn">閲覧画面を開く</button>
+        <button class="export-item" type="button" id="shareTextBtn">テキストで共有</button>
+        <button class="export-item" type="button" id="downloadHtmlBtn">HTMLをダウンロード</button>
+      </div>
+    </div>
     <button class="btn primary" id="printBtn">印刷・PDF</button>
   </div>
 </header>
@@ -320,7 +332,7 @@ const boldBtn=document.getElementById('boldBtn'), italicBtn=document.getElementB
    sync();history.push(snapshot());if(history.length>80)history.shift();
    const data=JSON.parse(next);pages=data.pages;current=Math.min(data.current,pages.length-1);bookTitle=data.title||'';render();save();
  };
- async function exportBook(){
+ function buildBookHtml(){
    sync();save();
    const esc=(s)=>s.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
    const tHtml=bookTitle.trim()?`<h1 class="book-title">${esc(bookTitle)}</h1>`:'';
@@ -329,7 +341,7 @@ const boldBtn=document.getElementById('boldBtn'), italicBtn=document.getElementB
    const curSize=getComputedStyle(document.documentElement).getPropertyValue('--size')||'17px';
    const curTitleSize=getComputedStyle(document.documentElement).getPropertyValue('--title-size')||'24px';
    const curTitleFont=getComputedStyle(document.documentElement).getPropertyValue('--title-font')||'"Shippori Mincho",serif';
-   const output=`<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(bookTitle)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Hachi+Maru+Pop&family=Kaisei+Decol:wght@400;700&family=Kaisei+Opti:wght@400;700&family=Klee+One:wght@400;600&family=New+Tegomin&family=Noto+Sans+JP:wght@400;700&family=Potta+One&family=Reggae+One&family=Shippori+Mincho:wght@400;700&family=Yomogi&family=Yuji+Boku&family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@400;700&display=swap"><style>
+   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(bookTitle)}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=DotGothic16&family=Hachi+Maru+Pop&family=Kaisei+Decol:wght@400;700&family=Kaisei+Opti:wght@400;700&family=Klee+One:wght@400;600&family=New+Tegomin&family=Noto+Sans+JP:wght@400;700&family=Potta+One&family=Reggae+One&family=Shippori+Mincho:wght@400;700&family=Yomogi&family=Yuji+Boku&family=Yuji+Syuku&family=Zen+Maru+Gothic:wght@400;700&display=swap"><style>
    *{box-sizing:border-box}body{margin:0;background:#e9e5dc;color:#28261f;font-family:${curFont}}
    .page{position:relative;width:min(100%,760px);min-height:100vh;margin:28px auto;background:#fffefa;padding:86px 90px 78px;box-shadow:0 4px 22px #30291b12;break-after:page;page-break-after:always}
    .page main{font-size:${curSize};line-height:2.2;letter-spacing:.04em;overflow-wrap:anywhere}.page p{text-indent:1em;margin:0 0 1.1em}.book-title{font-family:${curTitleFont};font-weight:400;font-size:${curTitleSize};text-align:center;margin:0 0 28px;padding-bottom:14px;border-bottom:1px solid #e6e0d5;letter-spacing:.06em}
@@ -337,17 +349,34 @@ const boldBtn=document.getElementById('boldBtn'), italicBtn=document.getElementB
    @media(max-width:600px){.page{margin:0 auto;min-height:100svh;padding:58px 26px 65px;box-shadow:none}.page main{font-size:16px;line-height:2.1}}
    @media print{@page{size:A5;margin:19mm 18mm 20mm}.page{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}.page main{font-size:11pt;line-height:2}.page footer{position:fixed;bottom:0}}
    </style></head><body>${body}</body></html>`;
-   const fname=(bookTitle.trim()||'book').replace(/[\\/:*?"<>|]/g,'_')+'.html';
-   const blob=new Blob([output],{type:'text/html;charset=utf-8'});
-   const file=new File([blob],fname,{type:'text/html;charset=utf-8'});
-   if(navigator.canShare&&navigator.canShare({files:[file]})){
-     try{await navigator.share({files:[file],title:bookTitle.trim()||'本'});return;}
+ }
+ const exportMenu=document.getElementById('exportMenu');
+ document.getElementById('exportBtn').onclick=(e)=>{e.stopPropagation();exportMenu.classList.toggle('open');};
+ document.addEventListener('click',(e)=>{if(!e.target.closest('#exportWrap'))exportMenu.classList.remove('open');});
+ document.getElementById('previewBookBtn').onclick=()=>{
+   exportMenu.classList.remove('open');
+   const blob=new Blob([buildBookHtml()],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob);
+   window.open(url,'_blank');
+   setTimeout(()=>URL.revokeObjectURL(url),60000);
+ };
+ document.getElementById('shareTextBtn').onclick=async()=>{
+   exportMenu.classList.remove('open');
+   sync();save();
+   const tmp=document.createElement('div');
+   const bodyText=pages.map((p,i)=>{tmp.innerHTML=clean(p);return (tmp.innerText||'').trim();}).filter(Boolean).join('\n\n---\n\n');
+   const fullText=(bookTitle.trim()?bookTitle.trim()+'\n\n':'')+bodyText;
+   if(navigator.share){
+     try{await navigator.share({title:bookTitle.trim()||'本',text:fullText});return;}
      catch(e){if(e&&e.name==='AbortError')return;}
    }
-   const url=URL.createObjectURL(blob);
+   try{await navigator.clipboard.writeText(fullText);status.textContent='本文をコピーしました';}catch(e){status.textContent='共有できませんでした';}
+ };
+ document.getElementById('downloadHtmlBtn').onclick=()=>{
+   exportMenu.classList.remove('open');
+   const fname=(bookTitle.trim()||'book').replace(/[\\/:*?"<>|]/g,'_')+'.html';
+   const blob=new Blob([buildBookHtml()],{type:'text/html;charset=utf-8'}),url=URL.createObjectURL(blob);
    const a=document.createElement('a');a.href=url;a.download=fname;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
- }
- document.getElementById('exportBtn').onclick=exportBook;
+ };
  document.getElementById('printBtn').onclick=()=>{sync();save();window.print();};
  try{const saved=JSON.parse(localStorage.getItem(KEY));if(saved&&Array.isArray(saved.pages)&&saved.pages.length){pages=saved.pages;current=Math.min(saved.current||0,pages.length-1);bookTitle=saved.title||'';}}catch(e){}
  const THEMES=[
