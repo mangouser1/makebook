@@ -147,6 +147,7 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
     <div class="export-wrap" id="exportWrap">
       <button class="btn" id="exportBtn" type="button">本をダウンロード</button>
       <div class="export-menu" id="exportMenu" role="menu" aria-label="出力・共有">
+        <button class="export-item" type="button" id="sharePdfBtn">本で共有（PDF）</button>
         <button class="export-item" type="button" id="previewBookBtn">閲覧画面を開く</button>
         <button class="export-item" type="button" id="shareTextBtn">テキストで共有</button>
         <button class="export-item" type="button" id="downloadHtmlBtn">HTMLをダウンロード</button>
@@ -370,6 +371,143 @@ const boldBtn=document.getElementById('boldBtn'), italicBtn=document.getElementB
      catch(e){if(e&&e.name==='AbortError')return;}
    }
    try{await navigator.clipboard.writeText(fullText);status.textContent='本文をコピーしました';}catch(e){status.textContent='共有できませんでした';}
+ };
+async function buildBookPdfBlob(){
+   sync();save();
+   try{await document.fonts.ready;}catch(e){}
+   const cs=getComputedStyle(document.documentElement);
+   const baseFont=cs.getPropertyValue('--font').trim()||'"Shippori Mincho",serif';
+   const baseSize=parseFloat(cs.getPropertyValue('--size'))||17;
+   const titleFont=cs.getPropertyValue('--title-font').trim()||'"Shippori Mincho",serif';
+   const titleSize=parseFloat(cs.getPropertyValue('--title-size'))||24;
+   const paperCol=cs.getPropertyValue('--paper').trim()||'#fffefa';
+   const inkCol=cs.getPropertyValue('--ink').trim()||'#292720';
+   const mutedCol=cs.getPropertyValue('--muted').trim()||'#777267';
+   const lineCol=cs.getPropertyValue('--line').trim()||'#e6e0d5';
+   const W=840, H=1190, padX=92, padTop=96, padBot=86, maxW=W-padX*2;
+   const scale=W/720;
+   function extractParas(html){
+     const root=document.createElement('div');root.innerHTML=clean(html);
+     const paras=[];let cur=[];
+     function walk(node,st){
+       if(node.nodeType===3){
+         const txt=node.nodeValue.replace(/\r/g,'');
+         for(const ch of txt){
+           if(ch==='\n'){paras.push(cur);cur=[];}
+           else cur.push({ch,font:st.font,size:st.size,bold:st.bold,italic:st.italic,color:st.color});
+         }
+         return;
+       }
+       if(node.nodeType!==1)return;
+       const tag=node.tagName;
+       if(tag==='BR'){paras.push(cur);cur=[];return;}
+       const isBlock=/^(P|DIV|H1|H2|H3|LI|BLOCKQUOTE)$/.test(tag);
+       if(isBlock&&cur.length){paras.push(cur);cur=[];}
+       const s=node.style||{};
+       const nst={
+         font:s.fontFamily||node.getAttribute('face')||st.font,
+         size:s.fontSize?parseFloat(s.fontSize):st.size,
+         bold:st.bold||tag==='B'||tag==='STRONG'||(s.fontWeight&&Number(s.fontWeight)>=600)||s.fontWeight==='bold',
+         italic:st.italic||tag==='I'||tag==='EM'||s.fontStyle==='italic',
+         color:s.color||node.getAttribute('color')||st.color
+       };
+       for(const c of node.childNodes)walk(c,nst);
+       if(isBlock){paras.push(cur);cur=[];}
+     }
+     walk(root,{font:baseFont,size:baseSize,bold:false,italic:false,color:inkCol});
+     if(cur.length)paras.push(cur);
+     return paras;
+   }
+   function makePageCanvas(pageHtml,pageIdx){
+     const cv=document.createElement('canvas');cv.width=W;cv.height=H;
+     const ctx=cv.getContext('2d');
+     ctx.fillStyle=paperCol;ctx.fillRect(0,0,W,H);
+     let y=padTop;
+     if(pageIdx===0&&bookTitle.trim()){
+       const ts=titleSize*scale;
+       ctx.font=`400 ${ts}px ${titleFont}`;
+       ctx.fillStyle=inkCol;ctx.textAlign='center';ctx.textBaseline='top';
+       ctx.fillText(bookTitle.trim(),W/2,y,maxW);
+       y+=ts*1.45+14;
+       ctx.strokeStyle=lineCol;ctx.lineWidth=1;
+       ctx.beginPath();ctx.moveTo(padX,y);ctx.lineTo(W-padX,y);ctx.stroke();
+       y+=28;
+     }
+     ctx.textAlign='left';ctx.textBaseline='alphabetic';
+     const paras=extractParas(pageHtml);
+     for(const runs of paras){
+       if(!runs.length){y+=baseSize*scale*1.5;continue;}
+       let x=padX+baseSize*scale;
+       let lineH=baseSize*scale*2.05;
+       for(const r of runs){
+         const px=r.size*scale;
+         if(px*2.05>lineH)lineH=px*2.05;
+         ctx.font=`${r.italic?'italic ':''}${r.bold?'bold ':''}${px}px ${r.font}`;
+         const w=ctx.measureText(r.ch).width;
+         if(x+w>W-padX&&x>padX){x=padX;y+=lineH;}
+         if(y+px>H-padBot)break;
+         ctx.fillStyle=r.color;
+         ctx.fillText(r.ch,x,y+px);
+         x+=w;
+       }
+       y+=lineH*1.25;
+       if(y>H-padBot)break;
+     }
+     ctx.fillStyle=mutedCol;ctx.font=`${12*scale}px Georgia,serif`;ctx.textAlign='center';
+     ctx.fillText(String(pageIdx+1),W/2,H-36);
+     return cv;
+   }
+   const jpegs=[];
+   for(let i=0;i<pages.length;i++){
+     const cv=makePageCanvas(pages[i],i);
+     const blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',0.92));
+     jpegs.push(new Uint8Array(await blob.arrayBuffer()));
+   }
+   const enc=new TextEncoder();
+   const chunks=[];let len=0;
+   const pushStr=(s)=>{const b=enc.encode(s);chunks.push(b);len+=b.length;};
+   const pushBytes=(b)=>{chunks.push(b);len+=b.length;};
+   const offsets=[0];
+   pushStr('%PDF-1.4\n');
+   const n=jpegs.length;
+   const pageIds=[];
+   offsets.push(len);pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+   for(let i=0;i<n;i++)pageIds.push(3+i*3);
+   offsets.push(len);pushStr(`2 0 obj\n<< /Type /Pages /Kids [${pageIds.map(id=>id+' 0 R').join(' ')}] /Count ${n} >>\nendobj\n`);
+   const pw=420, ph=595;
+   for(let i=0;i<n;i++){
+     const pId=3+i*3, cId=pId+1, imId=pId+2, jpg=jpegs[i];
+     offsets.push(len);
+     pushStr(`${pId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 ${imId} 0 R >> >> /Contents ${cId} 0 R >>\nendobj\n`);
+     const stream=`q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+     offsets.push(len);
+     pushStr(`${cId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`);
+     offsets.push(len);
+     pushStr(`${imId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`);
+     pushBytes(jpg);
+     pushStr('\nendstream\nendobj\n');
+   }
+   const xrefPos=len;
+   pushStr(`xref\n0 ${offsets.length}\n0000000000 65535 f \n`);
+   for(let i=1;i<offsets.length;i++)pushStr(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+   pushStr(`trailer\n<< /Size ${offsets.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+   return new Blob(chunks,{type:'application/pdf'});
+ }
+ document.getElementById('sharePdfBtn').onclick=async()=>{
+   exportMenu.classList.remove('open');
+   status.textContent='PDF作成中…';
+   try{
+     const pdfBlob=await buildBookPdfBlob();
+     const fname=(bookTitle.trim()||'book').replace(/[\\/:*?"<>|]/g,'_')+'.pdf';
+     const file=new File([pdfBlob],fname,{type:'application/pdf'});
+     status.textContent='保存しました';
+     if(navigator.canShare&&navigator.canShare({files:[file]})){
+       try{await navigator.share({files:[file],title:bookTitle.trim()||'本'});return;}
+       catch(e){if(e&&e.name==='AbortError')return;}
+     }
+     const url=URL.createObjectURL(pdfBlob);
+     const a=document.createElement('a');a.href=url;a.download=fname;a.click();setTimeout(()=>URL.revokeObjectURL(url),1500);
+   }catch(e){status.textContent='PDF作成に失敗しました';}
  };
  document.getElementById('downloadHtmlBtn').onclick=()=>{
    exportMenu.classList.remove('open');
