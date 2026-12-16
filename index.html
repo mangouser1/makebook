@@ -161,6 +161,8 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
 .shared-reader .sr-btn{border:1px solid #d7cebc;background:#fdfaf2;color:#3d372c;border-radius:999px;padding:7px 16px;font-family:inherit;font-size:13px;cursor:pointer}
 .shared-reader .sr-btn:disabled{opacity:.3;cursor:default}
 .shared-reader .sr-counter{min-width:68px;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.shared-reader .sr-dir{border:1px solid #d7cebc;background:transparent;color:#6c6354;border-radius:999px;padding:5px 10px;font-family:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.shared-reader .sr-dir:hover{background:#fffefa}
 .shared-reader .sr-msg{padding:32px 24px;text-align:center;color:#5c5344;font-size:16px;line-height:1.8}
 @media(max-width:900px){.shared-reader .sr-side{display:none}}
 @media(max-width:640px){
@@ -183,7 +185,7 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
     <div class="export-wrap" id="exportWrap">
       <button class="btn" id="exportBtn" type="button">本をダウンロード</button>
       <div class="export-menu" id="exportMenu" role="menu" aria-label="出力・共有">
-        <button class="export-item" type="button" id="shareLinkBtn">共有リンクを作成（Firebase）</button>
+        <button class="export-item" type="button" id="shareLinkBtn">共有リンクを作成</button>
         <button class="export-item" type="button" id="sharePdfBtn">本で共有（PDF）</button>
         <button class="export-item" type="button" id="previewBookBtn">閲覧画面を開く</button>
         <button class="export-item" type="button" id="shareTextBtn">テキストで共有</button>
@@ -422,6 +424,8 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#e8e1d2;colo
 .nav-btn:active:not(:disabled){transform:scale(.96)}
 .nav-btn:disabled{opacity:.3;cursor:default}
 .page-counter{min-width:68px;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.06em}
+.dir-btn{border:1px solid #d7cebc;background:transparent;color:#6c6354;border-radius:999px;padding:5px 10px;font-family:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.dir-btn:hover{background:#fffefa}
 @media(max-width:900px){
   .side-nav{display:none}
 }
@@ -463,24 +467,35 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#e8e1d2;colo
     <button class="nav-btn" id="prevBtn" type="button">‹ 前へ</button>
     <span class="page-counter" id="counter">1 / ${total}</span>
     <button class="nav-btn" id="nextBtn" type="button">次へ ›</button>
+    <button class="dir-btn" id="dirBtn" type="button" title="スワイプ方向を切り替え">⇄ 右スワイプ</button>
   </nav>
 </div>
 <script>
 (()=>{
   const total=${total};
   let cur=0;
+  let swipeDir='rtl';
+  try{const saved=localStorage.getItem('simple_book_reader_dir_v1');if(saved==='ltr'||saved==='rtl')swipeDir=saved;}catch(e){}
   const track=document.getElementById('track');
+  const pageEls=[...track.children];
   const viewport=document.getElementById('viewport');
   const counter=document.getElementById('counter');
+  const dirBtn=document.getElementById('dirBtn');
   const prevBtns=[document.getElementById('prevBtn'),document.getElementById('sidePrev')];
   const nextBtns=[document.getElementById('nextBtn'),document.getElementById('sideNext')];
+  function applyOrder(){
+    const isRtl=swipeDir==='rtl';
+    pageEls.forEach((el,i)=>{el.style.order=isRtl?(total-1-i):i;});
+    dirBtn.textContent=isRtl?'⇄ 右スワイプ':'⇄ 左スワイプ';
+  }
   function update(dx){
+    const vIdx=swipeDir==='rtl'?(total-1-cur):cur;
     if(typeof dx==='number'&&dx!==0){
       track.classList.add('dragging');
-      track.style.transform='translateX(calc('+(-cur*100)+'% + '+dx+'px))';
+      track.style.transform='translateX(calc('+(-vIdx*100)+'% + '+dx+'px))';
     }else{
       track.classList.remove('dragging');
-      track.style.transform='translateX('+(-cur*100)+'%)';
+      track.style.transform='translateX('+(-vIdx*100)+'%)';
     }
     counter.textContent=(cur+1)+' / '+total;
     prevBtns.forEach(b=>b.disabled=cur<=0);
@@ -490,6 +505,15 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#e8e1d2;colo
     cur=Math.max(0,Math.min(total-1,idx));
     update(0);
   }
+  dirBtn.addEventListener('click',()=>{
+    swipeDir=swipeDir==='rtl'?'ltr':'rtl';
+    try{localStorage.setItem('simple_book_reader_dir_v1',swipeDir);}catch(e){}
+    applyOrder();
+    track.classList.add('dragging');
+    update(0);
+    void track.offsetWidth;
+    track.classList.remove('dragging');
+  });
   prevBtns.forEach(b=>b.addEventListener('click',()=>go(cur-1)));
   nextBtns.forEach(b=>b.addEventListener('click',()=>go(cur+1)));
   document.addEventListener('keydown',(e)=>{
@@ -512,7 +536,10 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#e8e1d2;colo
       else{scrolling=true;return;}
     }
     e.preventDefault();
-    const atEdge=(cur===0&&dx>0)||(cur===total-1&&dx<0);
+    const isRtl=swipeDir==='rtl';
+    const goingNext=isRtl?(dx>0):(dx<0);
+    const goingPrev=isRtl?(dx<0):(dx>0);
+    const atEdge=(cur===0&&goingPrev)||(cur===total-1&&goingNext);
     lastDx=atEdge?dx*0.25:dx;
     update(lastDx);
   },{passive:false});
@@ -520,14 +547,24 @@ html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#e8e1d2;colo
     if(!dragging)return;
     const dt=Date.now()-st;
     const threshold=dt<260?28:48;
-    if(lastDx<-threshold&&cur<total-1)cur++;
-    else if(lastDx>threshold&&cur>0)cur--;
+    const isRtl=swipeDir==='rtl';
+    if(isRtl){
+      if(lastDx>threshold&&cur<total-1)cur++;
+      else if(lastDx<-threshold&&cur>0)cur--;
+    }else{
+      if(lastDx<-threshold&&cur<total-1)cur++;
+      else if(lastDx>threshold&&cur>0)cur--;
+    }
     dragging=false;lastDx=0;
     update(0);
   }
   viewport.addEventListener('touchend',endTouch,{passive:true});
   viewport.addEventListener('touchcancel',endTouch,{passive:true});
+  applyOrder();
+  track.classList.add('dragging');
   update(0);
+  void track.offsetWidth;
+  track.classList.remove('dragging');
 })();
 <\/script>
 </body>
@@ -941,26 +978,46 @@ async function buildBookPdfBlob(){
          <button class="sr-btn" id="srPrevBtn" type="button">‹ 前へ</button>
          <span class="sr-counter" id="srCounter">1 / ${total}</span>
          <button class="sr-btn" id="srNextBtn" type="button">次へ ›</button>
+         <button class="sr-dir" id="srDirBtn" type="button" title="スワイプ方向を切り替え">⇄ 右スワイプ</button>
        </nav>`;
      let cur = 0;
+     let swipeDir = 'rtl';
+     try { const saved = localStorage.getItem('simple_book_reader_dir_v1'); if (saved === 'ltr' || saved === 'rtl') swipeDir = saved; } catch (e) {}
      const track = document.getElementById('srTrack');
+     const pageEls = [...track.children];
      const viewport = document.getElementById('srViewport');
      const counter = document.getElementById('srCounter');
+     const dirBtn = document.getElementById('srDirBtn');
      const prevBtns = [document.getElementById('srPrevBtn'), document.getElementById('srSidePrev')];
      const nextBtns = [document.getElementById('srNextBtn'), document.getElementById('srSideNext')];
+     function applyOrder() {
+       const isRtl = swipeDir === 'rtl';
+       pageEls.forEach((el, i) => { el.style.order = isRtl ? (total - 1 - i) : i; });
+       dirBtn.textContent = isRtl ? '⇄ 右スワイプ' : '⇄ 左スワイプ';
+     }
      function update(dx) {
+       const vIdx = swipeDir === 'rtl' ? (total - 1 - cur) : cur;
        if (typeof dx === 'number' && dx !== 0) {
          track.classList.add('dragging');
-         track.style.transform = 'translateX(calc(' + (-cur * 100) + '% + ' + dx + 'px))';
+         track.style.transform = 'translateX(calc(' + (-vIdx * 100) + '% + ' + dx + 'px))';
        } else {
          track.classList.remove('dragging');
-         track.style.transform = 'translateX(' + (-cur * 100) + '%)';
+         track.style.transform = 'translateX(' + (-vIdx * 100) + '%)';
        }
        counter.textContent = (cur + 1) + ' / ' + total;
        prevBtns.forEach(b => b.disabled = cur <= 0);
        nextBtns.forEach(b => b.disabled = cur >= total - 1);
      }
      function go(idx) { cur = Math.max(0, Math.min(total - 1, idx)); update(0); }
+     dirBtn.addEventListener('click', () => {
+       swipeDir = swipeDir === 'rtl' ? 'ltr' : 'rtl';
+       try { localStorage.setItem('simple_book_reader_dir_v1', swipeDir); } catch (e) {}
+       applyOrder();
+       track.classList.add('dragging');
+       update(0);
+       void track.offsetWidth;
+       track.classList.remove('dragging');
+     });
      prevBtns.forEach(b => b.addEventListener('click', () => go(cur - 1)));
      nextBtns.forEach(b => b.addEventListener('click', () => go(cur + 1)));
      document.addEventListener('keydown', (e) => {
@@ -982,20 +1039,33 @@ async function buildBookPdfBlob(){
          else { scrolling = true; return; }
        }
        e.preventDefault();
-       const atEdge = (cur === 0 && dx > 0) || (cur === total - 1 && dx < 0);
+       const isRtl = swipeDir === 'rtl';
+       const goingNext = isRtl ? (dx > 0) : (dx < 0);
+       const goingPrev = isRtl ? (dx < 0) : (dx > 0);
+       const atEdge = (cur === 0 && goingPrev) || (cur === total - 1 && goingNext);
        lastDx = atEdge ? dx * 0.25 : dx;
        update(lastDx);
      }, { passive: false });
      function endTouch() {
        if (!dragging) return;
        const threshold = (Date.now() - st) < 260 ? 28 : 48;
-       if (lastDx < -threshold && cur < total - 1) cur++;
-       else if (lastDx > threshold && cur > 0) cur--;
+       const isRtl = swipeDir === 'rtl';
+       if (isRtl) {
+         if (lastDx > threshold && cur < total - 1) cur++;
+         else if (lastDx < -threshold && cur > 0) cur--;
+       } else {
+         if (lastDx < -threshold && cur < total - 1) cur++;
+         else if (lastDx > threshold && cur > 0) cur--;
+       }
        dragging = false; lastDx = 0; update(0);
      }
      viewport.addEventListener('touchend', endTouch, { passive: true });
      viewport.addEventListener('touchcancel', endTouch, { passive: true });
+     applyOrder();
+     track.classList.add('dragging');
      update(0);
+     void track.offsetWidth;
+     track.classList.remove('dragging');
    } catch (e) {
      root.querySelector('.sr-viewport').innerHTML = '<div class="sr-msg">読み込みに失敗しました。</div>';
    }
