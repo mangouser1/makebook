@@ -199,7 +199,7 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
 <div class="workspace">
   <aside class="sidebar">
     <div class="side-label">ページ</div>
-    <div class="page-list" id="pageList"><button class="page-item active">1 ページ</button></div>
+    <div class="page-list" id="pageList"><button class="page-item">1 ページ</button><button class="page-item">2 ページ</button><button class="page-item">3 ページ</button><button class="page-item">4 ページ</button><button class="page-item">5 ページ</button><button class="page-item">6 ページ</button><button class="page-item active">7 ページ</button></div>
     <div class="side-controls">
       <button class="btn" id="addPageBtn" aria-label="ページを追加" title="ページを追加">＋</button>
       <button class="btn" id="deletePageBtn" aria-label="ページを削除" title="ページを削除"><svg class="trash-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l1 2h4v2H3V5h4l1-2zm-2 6h12l-1 12H7L6 9zm3 2v8h2v-8H9zm4 0v8h2v-8h-2z"></path></svg></button>
@@ -222,7 +222,7 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
       </div>
       <div class="font-wrap" id="fontWrap">
         <button class="btn" id="fontBtn" type="button" title="フォント">フォント</button>
-        <span class="font-current" id="fontCurrent">ドットゴシック16</span>
+        <span class="font-current" id="fontCurrent">デラゴシックOne</span>
         <div class="font-palette" id="fontPalette" role="menu" aria-label="フォント">
           <button class="font-option" type="button" data-font="&quot;Shippori Mincho&quot;,&quot;Yu Mincho&quot;,&quot;Hiragino Mincho ProN&quot;,serif" data-label="しっぽり明朝" style="font-family:&quot;Shippori Mincho&quot;,&quot;Yu Mincho&quot;,&quot;Hiragino Mincho ProN&quot;,serif">しっぽり明朝</button>
           <button class="font-option" type="button" data-font="&quot;Noto Sans JP&quot;,&quot;Yu Gothic&quot;,&quot;Hiragino Kaku Gothic ProN&quot;,sans-serif" data-label="Noto Sans JP" style="font-family:&quot;Noto Sans JP&quot;,&quot;Yu Gothic&quot;,&quot;Hiragino Kaku Gothic ProN&quot;,sans-serif">Noto Sans JP</button>
@@ -230,8 +230,8 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
           <button class="font-option" type="button" data-font="&quot;Hachi Maru Pop&quot;,cursive,sans-serif" data-label="はちまるポップ" style="font-family:&quot;Hachi Maru Pop&quot;,cursive,sans-serif">はちまるポップ</button>
           <button class="font-option" type="button" data-font="&quot;Potta One&quot;,cursive,sans-serif" data-label="ポッタOne" style="font-family:&quot;Potta One&quot;,cursive,sans-serif">ポッタOne</button>
           <button class="font-option" type="button" data-font="&quot;New Tegomin&quot;,serif" data-label="ニューテゴミン" style="font-family:&quot;New Tegomin&quot;,serif">ニューテゴミン</button>
-          <button class="font-option active" type="button" data-font="&quot;DotGothic16&quot;,monospace" data-label="ドットゴシック16" style="font-family:&quot;DotGothic16&quot;,monospace">ドットゴシック16</button>
-          <button class="font-option" type="button" data-font="&quot;Dela Gothic One&quot;,sans-serif" data-label="デラゴシックOne" style="font-family:&quot;Dela Gothic One&quot;,sans-serif">デラゴシックOne</button>
+          <button class="font-option" type="button" data-font="&quot;DotGothic16&quot;,monospace" data-label="ドットゴシック16" style="font-family:&quot;DotGothic16&quot;,monospace">ドットゴシック16</button>
+          <button class="font-option active" type="button" data-font="&quot;Dela Gothic One&quot;,sans-serif" data-label="デラゴシックOne" style="font-family:&quot;Dela Gothic One&quot;,sans-serif">デラゴシックOne</button>
           <button class="font-option" type="button" data-font="&quot;Reggae One&quot;,sans-serif" data-label="レゲエOne" style="font-family:&quot;Reggae One&quot;,sans-serif">レゲエOne</button>
           <button class="font-option" type="button" data-font="&quot;Klee One&quot;,cursive,serif" data-label="クレーOne" style="font-family:&quot;Klee One&quot;,cursive,serif">クレーOne</button>
           <button class="font-option" type="button" data-font="&quot;Yomogi&quot;,cursive,sans-serif" data-label="よもぎ" style="font-family:&quot;Yomogi&quot;,cursive,sans-serif">よもぎ</button>
@@ -262,9 +262,9 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
       <button class="btn" id="redoBtn" title="進む">↷</button>
     </div>
     <div class="paper-wrap"><section class="paper" id="paper">
-      <input class="book-title" id="bookTitle" type="text" placeholder="タイトル" aria-label="タイトル">
-      <div class="editable page-enter" id="editor" contenteditable="true" spellcheck="true" style="font-family: &quot;Dela Gothic One&quot;, sans-serif;"><br><p></p></div>
-      <div class="page-number" id="pageNumber">1</div>
+      <input class="book-title" id="bookTitle" type="text" placeholder="タイトル" aria-label="タイトル" hidden="">
+      <div class="editable page-enter" id="editor" contenteditable="true" spellcheck="true" style="font-family: &quot;Dela Gothic One&quot;, sans-serif;"><div><br></div><div><br></div><div><br></div><div><br></div><div><br></div></div>
+      <div class="page-number" id="pageNumber">7</div>
     </section></div>
   </main>
 </div>
@@ -400,8 +400,10 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
      if(atEnd){
        current++;
        render();
-       const firstChild=editor.firstElementChild;
-       placeCaretAtEnd(firstChild||editor);
+       placeCaretAtEnd(editor.lastElementChild||editor);
+       if(editor.scrollHeight>getEditorMaxHeight()){
+         setTimeout(()=>checkOverflow(),0);
+       }
      }else{
        render();
      }
