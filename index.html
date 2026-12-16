@@ -312,7 +312,107 @@ body,.topbar,.sidebar,.side-controls,.paper{transition:background-color .28s eas
    else{pages.splice(current,1);current=Math.min(current,pages.length-1);}
    render();save();editor.focus();
  };
- editor.addEventListener('input',()=>{sync();save();});
+ let isComposing=false, overflowLock=false;
+ function getEditorMaxHeight(){
+   if(window.innerWidth<=760)return Math.max(420,Math.round(window.innerHeight*0.65));
+   return current===0?660:750;
+ }
+ function isCaretAtEnd(){
+   const sel=getSelection();
+   if(!sel||!sel.rangeCount||!editor.contains(sel.anchorNode))return false;
+   const r=sel.getRangeAt(0).cloneRange();
+   r.selectNodeContents(editor);
+   r.setStart(sel.anchorNode,sel.anchorOffset);
+   return r.toString().replace(/\s+/g,'').length<=2;
+ }
+ function placeCaretAtStart(el){
+   el.focus();
+   const sel=getSelection();
+   const r=document.createRange();
+   r.selectNodeContents(el);
+   r.collapse(true);
+   sel.removeAllRanges();
+   sel.addRange(r);
+ }
+ function placeCaretAtEnd(el){
+   el.focus();
+   const sel=getSelection();
+   const r=document.createRange();
+   r.selectNodeContents(el);
+   r.collapse(false);
+   sel.removeAllRanges();
+   sel.addRange(r);
+ }
+ function checkOverflow(){
+   if(isComposing||overflowLock)return;
+   const maxH=getEditorMaxHeight();
+   if(editor.scrollHeight<=maxH)return;
+   overflowLock=true;
+   try{
+     remember();
+     const atEnd=isCaretAtEnd();
+     const movedNodes=[];
+     while(editor.scrollHeight>maxH&&editor.children.length>1){
+       const last=editor.lastElementChild;
+       if(!last)break;
+       movedNodes.unshift(last);
+       last.remove();
+     }
+     if(!movedNodes.length){
+       // Single block overflow: split text at sentence or character boundary
+       const target=editor.firstElementChild||editor;
+       const fullText=target.innerText||'';
+       if(fullText.length>20){
+         let lo=1,hi=fullText.length,fit=Math.floor(fullText.length*0.7);
+         const origHtml=target.innerHTML;
+         while(lo<=hi){
+           const mid=(lo+hi)>>1;
+           target.textContent=fullText.slice(0,mid);
+           if(editor.scrollHeight<=maxH){fit=mid;lo=mid+1;}
+           else{hi=mid-1;}
+         }
+         // Prefer splitting after Japanese period or newline near fit
+         let splitAt=fit;
+         const sub=fullText.slice(0,fit);
+         const lastStop=Math.max(sub.lastIndexOf('。'),sub.lastIndexOf('\n'));
+         if(lastStop>Math.floor(fit*0.5))splitAt=lastStop+1;
+         const head=fullText.slice(0,splitAt);
+         const tail=fullText.slice(splitAt).trimStart();
+         if(tail){
+           target.textContent=head;
+           const p=document.createElement('p');
+           p.textContent=tail;
+           movedNodes.push(p);
+         }else{
+           target.innerHTML=origHtml;
+         }
+       }
+     }
+     if(!movedNodes.length)return;
+     const movedHtml=movedNodes.map(n=>n.outerHTML||('<p>'+n.textContent+'</p>')).join('');
+     pages[current]=clean(editor.innerHTML||'<p></p>');
+     if(current+1>=pages.length){
+       pages.push(movedHtml);
+     }else{
+       const nextExisting=pages[current+1]==='<p></p>'?'':pages[current+1];
+       pages[current+1]=movedHtml+nextExisting;
+     }
+     if(atEnd){
+       current++;
+       render();
+       const firstChild=editor.firstElementChild;
+       placeCaretAtEnd(firstChild||editor);
+     }else{
+       render();
+     }
+     save();
+   }finally{
+     overflowLock=false;
+   }
+ }
+ editor.addEventListener('compositionstart',()=>{isComposing=true;});
+ editor.addEventListener('compositionend',()=>{isComposing=false;sync();checkOverflow();save();});
+ editor.addEventListener('input',()=>{sync();if(!isComposing)checkOverflow();save();});
  titleEl.addEventListener('input',()=>{bookTitle=titleEl.value;save();});
 const boldBtn=document.getElementById('boldBtn'), italicBtn=document.getElementById('italicBtn');
  const colorTrigger=document.getElementById('colorTrigger'), colorPalette=document.getElementById('colorPalette'), colorCurrent=document.getElementById('colorCurrent');
